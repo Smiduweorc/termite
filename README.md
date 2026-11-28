@@ -11,12 +11,12 @@ Termite is a simple self-hostable, open source, feedback board of sorts and a re
 If you maintain a small project (OSS, indie, side project or whatnot) and you have a small audience, you may or may not have run into something similar:
 
 - Every tracker is built for corporate teams.
-  - AGILE is forced (random but agile is really mostly implemented as a variant of waterfall IRL)
-  - Corporate slop is forced
-  - AI is bolted
+    - AGILE is forced (random but agile is really mostly implemented as a variant of waterfall IRL)
+    - Corporate slop is forced
+    - AI is bolted
 - These systems are made usually for customers as well so they typically have a lot of restrictions as business requirements of who can report what
-  - Honestly fine, but maybe not a trait for some OSS communities
-  - Account creation required, which can cause the loss of feedback
+    - Honestly fine, but maybe not a trait for some OSS communities
+    - Account creation required, which can cause the loss of feedback
 
 None of these matches how small projects actually work. Most small projects don't ship constantly and are sometimes just maintenance only once being feature complete. There may be an occasional feature but even so it usually happens in bursts.
 
@@ -79,6 +79,17 @@ They must also be the same site. Termite's session cookies are `SameSite=Lax` wi
 
 Anything other than `http://localhost` has to be https, because the cookies are `Secure`.
 
+In the same-host setup the CSRF cookie is `__Host-csrf_token`, which no other host can
+set. Setting `COOKIE_DOMAIN` for a split setup drops the prefix and trusts every
+subdomain of that domain with the token.
+
+### Rate limiting is yours to add
+
+The backend throttles failed logins per address and caps concurrent password hashes
+(see [Signing in](./docs/docs.md#signing-in)), but it does not know the client's address
+behind a proxy, so it has no per-client limit. Put one on `/trpc/auth.*` at your reverse
+proxy, even on a board that sits behind a VPN.
+
 ### Configuring the frontend image
 
 Vite inlines `import.meta.env` at build time, so a prebuilt image cannot carry a useful
@@ -97,16 +108,16 @@ publishes under its exact version only and never moves `latest`.
 
 ## Type checking .vue files
 
-The frontend is type-checked with TypeScript 7.1 (beta) and `tsc` itself, not `vue-tsc`. TypeScript 7 is a native compiler that no longer exposes the JavaScript API `vue-tsc` patches into, so `vue-tsc` cannot run on it. Instead, `frontend/tsconfig.json` registers `@vue/content-mapper` (Vue Language Tools v4, alpha) as a `contentMappers` plugin, and `tsc --runExternalCode` runs it to check the `<script>` blocks and templates of every `.vue` file.
+The frontend is type-checked with a TypeScript 7.1 nightly and `tsc` itself, not `vue-tsc`. TypeScript 7 is a native compiler that no longer exposes the JavaScript API `vue-tsc` patches into, so `vue-tsc` cannot run on it. Instead, `frontend/tsconfig.json` registers `@vue/content-mapper` (Vue Language Tools v4, alpha) as a `contentMappers` plugin, and `tsc --runExternalCode` runs it to check the `<script>` blocks and templates of every `.vue` file.
 
 What this means in practice:
 
 - `bun run typecheck` and `bun run build` in `frontend/` use `tsc --runExternalCode`. There is no `vue-tsc` dependency.
-- The packages are pinned to prerelease versions: `typescript` 7.1.0-beta in the root `package.json`, and `@vue/content-mapper` 4.0.0-alpha.0 in `frontend/package.json`.
+- The packages are pinned to prerelease versions: `typescript` 7.1.0-dev.20261128.1 in the root `package.json`, and `@vue/content-mapper` 4.0.0-alpha.3 in `frontend/package.json`.
 - The alpha is stricter than `vue-tsc` 3: undeclared directives and attributes are reported, and a leftover top-level `vueCompilerOptions` is silently ignored. Declare `GlobalDirectives` and `GlobalComponents` where needed.
 - Editor support is not ready. Keep an older TypeScript in your editor if go-to-definition into `.vue` files misbehaves.
 
-**We will move to the proper stable release on 24 November 2026**, replacing these prerelease pins with the stable TypeScript and Vue Language Tools versions.
+These pins move to stable TypeScript 7 and Vue Language Tools 4 once both are released. Neither has a stable release yet, so there is no date.
 
 ## Security
 

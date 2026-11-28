@@ -43,7 +43,17 @@ Forgotten passwords work the way you would expect, with two details: the reply i
 
 Links are stored as SHA-256 hashes, are single-use, and burn any earlier outstanding link for the same person. Invites last seven days; resets last an hour.
 
-Two addresses that reach one mailbox are one account. `John.Doe+termite@googlemail.com` and `johndoe@gmail.com` are the same inbox. [`@grml/nomadic`](https://www.npmjs.com/package/@grml/nomadic) turns each address into a canonical form using per-provider rules, and the unique index is on that form. The address as typed is kept for sending and display. Unknown domains are only lowercased, because on someone's own mail server `+` may be an ordinary character, and merging two real mailboxes is worse than one person having two accounts.
+Two addresses that reach one mailbox are one account. `John.Doe+termite@googlemail.com` and `johndoe@gmail.com` are the same inbox. [Phasmid](https://www.npmjs.com/package/phasmid) turns each address into a canonical form using per-provider rules, and the unique index is on that form. The address as typed is kept for sending and display. Unknown domains are only lowercased, because on someone's own mail server `+` may be an ordinary character, and merging two real mailboxes is worse than one person having two accounts.
+
+### Signing in
+
+After 5 failed logins for one address, that address is refused for the rest of a 15-minute window that opens at the first failure. That includes the right password. A success resets the count. Addresses with no account are counted the same way, so being refused tells nobody whether the account exists. Every spelling of one mailbox shares a count. Both numbers are settings (`LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_MINUTES`).
+
+Separately, only a fixed number of password hashes run at once, one per CPU unless `PASSWORD_HASH_CONCURRENCY` says otherwise. A login or password set past that limit is refused rather than queued. Each hash holds about 19 MiB, so this is what stops a flood of logins from using up the machine.
+
+Both limits live in the backend's memory. Two replicas count separately, and a restart clears them. Neither is per client address, so put per-client rate limiting on your reverse proxy (see the README).
+
+A refresh token is claimed by one conditional `UPDATE`, so two refreshes racing with the same token produce one session, not two.
 
 ### Mail
 
