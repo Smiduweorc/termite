@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { type } from "arktype";
 import { eq } from "drizzle-orm";
 import { env } from "../config/env";
 import { createDatabase } from "../db";
@@ -27,7 +28,8 @@ import { issueLink, linkFor } from "../services/account.service";
  */
 const [email, name] = process.argv.slice(2);
 
-if (!email?.includes("@")) {
+// The same check the login form applies, so the account this makes is one that can sign in.
+if (!email || type("string.email")(email.trim()) instanceof type.errors) {
 	logger.error('usage: bun run admin:create <email> "<name>"');
 	process.exit(1);
 }

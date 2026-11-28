@@ -29,14 +29,21 @@ function resolveApiUrl(): string {
 const API_URL = resolveApiUrl();
 
 /**
- * The double-submit half the page owns: csrf_token is the one cookie the
+ * The double-submit half the page owns: the CSRF cookie is the one cookie the
  * server sets without httpOnly, precisely so this code can read it and echo
  * it back as a header. A cross-site page can make the browser *send* the
  * cookie, but it cannot *read* it - so it can never produce the header, and
  * the server refuses its mutations.
+ *
+ * It is `__Host-csrf_token` when the board and API share a host, and plain
+ * `csrf_token` when COOKIE_DOMAIN shares it across subdomains; the page cannot
+ * see which the server chose, so it takes the prefixed one if there is one.
  */
 function csrfToken(): string | undefined {
-	return document.cookie.match(/(?:^|;\s*)csrf_token=([^;]*)/)?.[1];
+	return (
+		document.cookie.match(/(?:^|;\s*)__Host-csrf_token=([^;]*)/)?.[1] ??
+		document.cookie.match(/(?:^|;\s*)csrf_token=([^;]*)/)?.[1]
+	);
 }
 
 /**

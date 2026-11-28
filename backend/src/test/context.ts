@@ -1,10 +1,12 @@
 import type { Database } from "../db";
 import type { Actor } from "../lib/actor";
 import { logger } from "../lib/logger";
+import type { PasswordGuard } from "../lib/password-guard";
 import { voterKeyFor } from "../lib/voter";
 import type { ActorSource } from "../trpc/context";
 import { appRouter } from "../trpc/routers";
 import { createCallerFactory } from "../trpc/trpc";
+import { createTestGuard } from "./guard";
 import { createTestMailer, type TestMailer } from "./mail";
 
 const createCaller = createCallerFactory(appRouter);
@@ -24,6 +26,8 @@ interface CallerOptions {
 	voterToken?: string;
 	/** Defaults to a fresh capturing mailer, returned alongside the caller. */
 	mail?: TestMailer;
+	/** Defaults to a guard too loose to trip; see test/guard.ts. */
+	guard?: PasswordGuard;
 }
 
 /**
@@ -36,7 +40,7 @@ interface CallerOptions {
  */
 export function callerWithHeaders(
 	db: Database,
-	{ actor = null, actorSource, refreshToken, csrf, voterToken, mail }: CallerOptions = {},
+	{ actor = null, actorSource, refreshToken, csrf, voterToken, mail, guard }: CallerOptions = {},
 ) {
 	const resHeaders = new Headers();
 	const mailer = mail ?? createTestMailer();
@@ -44,6 +48,7 @@ export function callerWithHeaders(
 	const trpc = createCaller({
 		db,
 		mail: mailer,
+		guard: guard ?? createTestGuard(),
 		actor,
 		actorSource: actorSource !== undefined ? actorSource : actor ? "direct" : null,
 		voterKey: voterKeyFor(actor, voterToken),

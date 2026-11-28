@@ -17,6 +17,7 @@ export type ErrorCode =
 	| "FORBIDDEN"
 	| "NOT_FOUND"
 	| "CONFLICT"
+	| "TOO_MANY_REQUESTS"
 	| "INTERNAL";
 
 export class AppError extends Error {

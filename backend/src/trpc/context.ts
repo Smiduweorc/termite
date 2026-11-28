@@ -6,6 +6,7 @@ import { ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE } from "../lib/cookies";
 import { verifyAccessToken } from "../lib/jwt";
 import type { Logger } from "../lib/logger";
 import type { Mailer } from "../lib/mailer";
+import type { PasswordGuard } from "../lib/password-guard";
 import { VOTER_COOKIE, voterKeyFor } from "../lib/voter";
 
 /**
@@ -22,6 +23,8 @@ export interface Context {
 	db: Database;
 	/** Invites and password resets. Built once at boot; see lib/mailer.ts. */
 	mail: Mailer;
+	/** Login and set-password throttling, one per process. See lib/password-guard.ts. */
+	guard: PasswordGuard;
 	req: Request;
 	resHeaders: Headers;
 	/** Null for an anonymous caller. Procedures decide whether that is allowed. */
@@ -46,6 +49,7 @@ export interface Context {
 export interface ContextDeps {
 	db: Database;
 	mail: Mailer;
+	guard: PasswordGuard;
 	requestId: string;
 	log: Logger;
 }
@@ -92,13 +96,14 @@ async function resolveActor(
 	}
 }
 
-export function createContextFactory({ db, mail, requestId, log }: ContextDeps) {
+export function createContextFactory({ db, mail, guard, requestId, log }: ContextDeps) {
 	return async ({ req, resHeaders }: FetchCreateContextFnOptions): Promise<Context> => {
 		const { actor, source } = await resolveActor(req);
 
 		return {
 			db,
 			mail,
+			guard,
 			req,
 			resHeaders,
 			actor,

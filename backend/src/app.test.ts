@@ -4,6 +4,7 @@ import { createDatabase, type Database } from "./db";
 import { ACCESS_COOKIE, CSRF_COOKIE } from "./lib/cookies";
 import { seedUser } from "./test/auth";
 import { createTestDatabase } from "./test/db";
+import { createTestGuard } from "./test/guard";
 import { createTestMailer } from "./test/mail";
 
 /**
@@ -17,7 +18,7 @@ describe("app over http", () => {
 
 	beforeEach(async () => {
 		db = await createTestDatabase();
-		app = createApp({ db, mail: createTestMailer() });
+		app = createApp({ db, mail: createTestMailer(), guard: createTestGuard() });
 	});
 
 	function trpc(
@@ -263,7 +264,11 @@ describe("app over http", () => {
 		// procedure, which is exactly the case that used to hand the client the failing
 		// SQL, its parameters and a stack trace.
 		const { db: missing } = createDatabase("postgres://nobody:hunter2@127.0.0.1:59999/nope");
-		const broken = createApp({ db: missing, mail: createTestMailer() });
+		const broken = createApp({
+			db: missing,
+			mail: createTestMailer(),
+			guard: createTestGuard(),
+		});
 
 		const response = await broken.handle(
 			new Request("http://localhost/trpc/auth.login", {

@@ -16,6 +16,7 @@ import { AppError, isUniqueViolation, parseInput } from "../lib/errors";
 import type { Logger } from "../lib/logger";
 import type { Mailer } from "../lib/mailer";
 import { hashPassword } from "../lib/password";
+import type { PasswordGuard } from "../lib/password-guard";
 import { generateLinkToken, hashLinkToken } from "../lib/tokens";
 import { revokeAllSessions } from "./auth.service";
 
@@ -249,11 +250,11 @@ export async function requestPasswordReset(
 export async function setPassword(
 	db: Database,
 	log: Logger,
+	guard: PasswordGuard,
 	input: unknown,
 ): Promise<{ ok: true }> {
 	const { token, password } = parseInput(SetPasswordInput, input);
 
-	const passwordHash = await hashPassword(password);
 	const rejected = new AppError("BAD_REQUEST", "That link is invalid, expired or already used");
 
 	const userId = await db.transaction(async (tx) => {
@@ -271,6 +272,11 @@ export async function setPassword(
 		if (!claimed || claimed.expiresAt.getTime() < Date.now()) {
 			throw rejected;
 		}
+
+		// Hashed only once the link has proved real, so a junk token costs one indexed
+		// UPDATE rather than an argon2 run. The claim's row lock is held while it hashes,
+		// which blocks nobody but a second click on the same link.
+		const passwordHash = await guard.withHashSlot(() => hashPassword(password));
 
 		await tx
 			.update(users)

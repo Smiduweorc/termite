@@ -4,6 +4,7 @@ import { createDatabase } from "./db";
 import { createGrpcServer, startGrpcServer } from "./grpc/server";
 import { logger } from "./lib/logger";
 import { createMailer } from "./lib/mailer";
+import { PasswordGuard } from "./lib/password-guard";
 
 const { db, pool } = createDatabase(env.DATABASE_URL);
 
@@ -20,8 +21,15 @@ if (!env.SMTP_HOST) {
 }
 
 // HTTP (Elysia: REST + tRPC) and gRPC are two doors into the same services.
-const app = createApp({ db, mail });
-const grpcServer = createGrpcServer(db, mail);
+// One guard for both doors, so a failed login over gRPC counts the same as one over HTTP.
+const guard = new PasswordGuard({
+	maxFailures: env.LOGIN_MAX_FAILURES,
+	windowMs: env.LOGIN_WINDOW_MINUTES * 60 * 1000,
+	maxConcurrentHashes: env.PASSWORD_HASH_CONCURRENCY,
+});
+
+const app = createApp({ db, mail, guard });
+const grpcServer = createGrpcServer(db, mail, guard);
 
 app.listen(env.PORT, (server) => {
 	logger.info(

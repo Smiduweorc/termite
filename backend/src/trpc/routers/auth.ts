@@ -43,7 +43,7 @@ export const authRouter = router({
 	login: publicProcedure
 		.input(LoginInput)
 		.mutation(async ({ ctx, input }) =>
-			commitSession(ctx, await login(ctx.db, ctx.log, input)),
+			commitSession(ctx, await login(ctx.db, ctx.log, ctx.guard, input)),
 		),
 
 	/**
@@ -86,7 +86,7 @@ export const authRouter = router({
 	 */
 	setPassword: publicProcedure
 		.input(SetPasswordInput)
-		.mutation(({ ctx, input }) => setPassword(ctx.db, ctx.log, input)),
+		.mutation(({ ctx, input }) => setPassword(ctx.db, ctx.log, ctx.guard, input)),
 
 	/** trpc.auth.me.query() - 401 when signed out, which is how the client knows. */
 	me: protectedProcedure.query(({ ctx }) => me(ctx.db, ctx.actor)),

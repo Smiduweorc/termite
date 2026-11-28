@@ -4,8 +4,14 @@ import type { Database } from "../db";
 import type { PublicUser } from "../db/schema";
 import { accessTokenFor, seedUser } from "../test/auth";
 import { createTestDatabase } from "../test/db";
+import { createTestGuard } from "../test/guard";
 import { createTestMailer } from "../test/mail";
-import { FeedbackServiceClient, ReleaseServiceClient, UserServiceClient } from "./proto";
+import {
+	AuthServiceClient,
+	FeedbackServiceClient,
+	ReleaseServiceClient,
+	UserServiceClient,
+} from "./proto";
 import { createGrpcServer, startGrpcServer } from "./server";
 
 /**
@@ -82,7 +88,7 @@ describe("grpc", () => {
 		bobToken = await accessTokenFor(bob);
 		adminToken = await accessTokenFor(admin);
 
-		server = createGrpcServer(db, createTestMailer());
+		server = createGrpcServer(db, createTestMailer(), createTestGuard());
 
 		const port = await startGrpcServer(server, 0);
 		const address = `127.0.0.1:${port}`;
@@ -284,5 +290,38 @@ describe("grpc", () => {
 				call(usersClient, "SetUserRole", { user_id: admin.id, role: "user" }, adminToken),
 			).rejects.toMatchObject({ code: grpc.status.INVALID_ARGUMENT });
 		});
+	});
+});
+
+describe("grpc login throttling", () => {
+	it("answers RESOURCE_EXHAUSTED once an address has used up its failures", async () => {
+		const db = await createTestDatabase();
+		await seedUser(db, { email: "alice@example.com", name: "Alice" });
+		const server = createGrpcServer(
+			db,
+			createTestMailer(),
+			createTestGuard({ maxFailures: 1 }),
+		);
+		const port = await startGrpcServer(server, 0);
+		const auth = new AuthServiceClient(
+			`127.0.0.1:${port}`,
+			grpc.credentials.createInsecure(),
+		) as Client;
+
+		try {
+			await expect(
+				call(auth, "Login", { email: "alice@example.com", password: "not-the-password" }),
+			).rejects.toMatchObject({ code: grpc.status.UNAUTHENTICATED });
+
+			await expect(
+				call(auth, "Login", { email: "alice@example.com", password: "password123" }),
+			).rejects.toMatchObject({
+				code: grpc.status.RESOURCE_EXHAUSTED,
+				details: "Too many attempts, try again later",
+			});
+		} finally {
+			auth.close();
+			server.forceShutdown();
+		}
 	});
 });

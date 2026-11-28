@@ -5,6 +5,7 @@ import { type PublicUser, passwordTokens, users } from "../../db/schema";
 import { actorFor, seedUser } from "../../test/auth";
 import { callerAs, callerWithHeaders } from "../../test/context";
 import { createTestDatabase } from "../../test/db";
+import { createTestGuard } from "../../test/guard";
 import { createTestMailer } from "../../test/mail";
 
 describe("accounts", () => {
@@ -161,6 +162,53 @@ describe("accounts", () => {
 					password: "12345678",
 				}),
 			).rejects.toMatchObject({ code: "BAD_REQUEST" });
+		});
+
+		it("rejects a made-up token before spending a hash on its password", async () => {
+			// The only slot is taken. If the password were hashed first, this would come back
+			// TOO_MANY_REQUESTS; the token is checked first, so it is a plain BAD_REQUEST.
+			const guard = createTestGuard({ maxConcurrentHashes: 1 });
+			let release!: () => void;
+			const busy = guard.withHashSlot(() => new Promise<void>((r) => (release = r)));
+
+			await expect(
+				callerWithHeaders(db, { guard }).trpc.auth.setPassword({
+					token: "not-a-real-token",
+					password: "12345678",
+				}),
+			).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+			release();
+			await busy;
+		});
+
+		it("leaves a real link unspent when no hash slot is free", async () => {
+			const mail = createTestMailer();
+			await callerWithHeaders(db, { actor: actorFor(maintainer), mail }).trpc.user.create({
+				email: "slot@example.com",
+				name: "Slot",
+			});
+			const token = mail.lastToken() ?? "";
+			const guard = createTestGuard({ maxConcurrentHashes: 1 });
+			let release!: () => void;
+			const busy = guard.withHashSlot(() => new Promise<void>((r) => (release = r)));
+
+			await expect(
+				callerWithHeaders(db, { guard }).trpc.auth.setPassword({
+					token,
+					password: "12345678",
+				}),
+			).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+
+			release();
+			await busy;
+
+			await expect(
+				callerWithHeaders(db, { guard }).trpc.auth.setPassword({
+					token,
+					password: "12345678",
+				}),
+			).resolves.toEqual({ ok: true });
 		});
 
 		it("rejects an expired one, and keeps rejecting it", async () => {

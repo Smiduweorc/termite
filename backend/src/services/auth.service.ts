@@ -1,5 +1,5 @@
 import { type } from "arktype";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { env } from "../config/env";
 import type { Database } from "../db";
 import { type PublicUser, refreshTokens, toPublicUser, users } from "../db/schema";
@@ -9,6 +9,7 @@ import { AppError, parseInput } from "../lib/errors";
 import { signAccessToken } from "../lib/jwt";
 import type { Logger } from "../lib/logger";
 import { hashPassword, verifyPassword } from "../lib/password";
+import type { PasswordGuard } from "../lib/password-guard";
 import { generateRefreshToken, hashRefreshToken } from "../lib/tokens";
 
 /**
@@ -55,13 +56,34 @@ async function issueSession(tx: Pick<Database, "insert">, user: PublicUser): Pro
 	return { user, accessToken, refreshToken };
 }
 
-export async function login(db: Database, log: Logger, input: unknown): Promise<Session> {
+/**
+ * Checks a password, behind the guard in lib/password-guard.ts: an account that has used
+ * up its failures is refused before anything is hashed, and no more than a fixed number
+ * of hashes run at once whoever is asking.
+ */
+export async function login(
+	db: Database,
+	log: Logger,
+	guard: PasswordGuard,
+	input: unknown,
+): Promise<Session> {
 	const { email, password } = parseInput(LoginInput, input);
 
 	// Looked up by mailbox, not by spelling: whichever form of their address someone
-	// remembers typing, it finds the one account. See lib/email.ts.
+	// remembers typing, it finds the one account. See lib/email.ts. The throttle is keyed
+	// on the same form, so respelling an address does not buy fresh attempts.
+	const key = canonicalEmail(email);
+
+	try {
+		guard.assertCanAttempt(key);
+	} catch (error) {
+		log.info({ event: "auth.login.throttled" }, "login throttled");
+
+		throw error;
+	}
+
 	const user = await db.query.users.findFirst({
-		where: eq(users.emailCanonical, canonicalEmail(email)),
+		where: eq(users.emailCanonical, key),
 	});
 
 	// One message for "no such user" and "wrong password", on purpose: a different answer
@@ -72,14 +94,17 @@ export async function login(db: Database, log: Logger, input: unknown): Promise<
 		// Spend the time a real comparison costs, so the response time does not answer the
 		// question the error message refuses to. This is only affordable because the hash
 		// runs off-thread - with bcryptjs it would have been a free DoS lever.
-		await hashPassword(password);
+		await guard.withHashSlot(() => hashPassword(password));
+		guard.recordFailure(key);
 
 		log.info({ event: "auth.login.failed", reason: "unknown_email" }, "login rejected");
 
 		throw invalid;
 	}
 
-	if (!(await verifyPassword(password, user.passwordHash))) {
+	if (!(await guard.withHashSlot(() => verifyPassword(password, user.passwordHash)))) {
+		guard.recordFailure(key);
+
 		log.info(
 			{ event: "auth.login.failed", reason: "bad_password", userId: user.id },
 			"login rejected",
@@ -87,6 +112,8 @@ export async function login(db: Database, log: Logger, input: unknown): Promise<
 
 		throw invalid;
 	}
+
+	guard.recordSuccess(key);
 
 	log.info({ event: "auth.login", userId: user.id, role: user.role }, "login ok");
 
@@ -98,7 +125,12 @@ export async function login(db: Database, log: Logger, input: unknown): Promise<
  * the same breath, and in the same transaction - a crash between the two would otherwise
  * either strand the user with a dead token or leave the old one alive.
  *
- * A stolen token is therefore good for one use at most. Whoever refreshes second is
+ * The token is claimed with one conditional UPDATE, not a read followed by a write. Two
+ * refreshes with the same token that arrive together would both pass a "still live?"
+ * read and both mint a session. Here Postgres decides: the second UPDATE waits on the
+ * first one's row lock, re-checks `revoked_at IS NULL` once it commits, matches
+ * nothing, and is rejected. That holds whether the second use is concurrent or
+ * later, so a stolen token gets one use at most. Whoever refreshes second is
  * rejected, which is the signal you would build reuse detection on (revoke the whole
  * family, force a re-login) if you need it.
  */
@@ -114,26 +146,30 @@ export async function refresh(
 	const tokenHash = hashRefreshToken(token);
 
 	return db.transaction(async (tx) => {
-		const stored = await tx.query.refreshTokens.findFirst({
-			where: and(eq(refreshTokens.tokenHash, tokenHash), isNull(refreshTokens.revokedAt)),
-		});
+		const now = new Date();
+		const [claimed] = await tx
+			.update(refreshTokens)
+			.set({ revokedAt: now })
+			.where(
+				and(
+					eq(refreshTokens.tokenHash, tokenHash),
+					isNull(refreshTokens.revokedAt),
+					gt(refreshTokens.expiresAt, now),
+				),
+			)
+			.returning({ userId: refreshTokens.userId });
 
-		if (!stored || stored.expiresAt.getTime() < Date.now()) {
+		if (!claimed) {
 			log.info({ event: "auth.refresh.rejected" }, "refresh rejected");
 
 			throw new AppError("UNAUTHORIZED", "Invalid or expired refresh token");
 		}
 
-		const user = await tx.query.users.findFirst({ where: eq(users.id, stored.userId) });
+		const user = await tx.query.users.findFirst({ where: eq(users.id, claimed.userId) });
 
 		if (!user) {
 			throw new AppError("UNAUTHORIZED", "Invalid or expired refresh token");
 		}
-
-		await tx
-			.update(refreshTokens)
-			.set({ revokedAt: new Date() })
-			.where(eq(refreshTokens.id, stored.id));
 
 		log.info({ event: "auth.refresh", userId: user.id }, "session refreshed");
 

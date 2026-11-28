@@ -5,6 +5,7 @@ import type { Actor } from "../lib/actor";
 import { AppError, type ErrorCode } from "../lib/errors";
 import { type Logger, logger, requestIdFrom } from "../lib/logger";
 import type { Mailer } from "../lib/mailer";
+import type { PasswordGuard } from "../lib/password-guard";
 import { voterKeyFor } from "../lib/voter";
 import {
 	createAccount,
@@ -45,6 +46,7 @@ const GRPC_CODE: Record<ErrorCode, grpc.status> = {
 	FORBIDDEN: grpc.status.PERMISSION_DENIED,
 	NOT_FOUND: grpc.status.NOT_FOUND,
 	CONFLICT: grpc.status.ALREADY_EXISTS,
+	TOO_MANY_REQUESTS: grpc.status.RESOURCE_EXHAUSTED,
 	INTERNAL: grpc.status.INTERNAL,
 };
 
@@ -234,7 +236,7 @@ interface UpdateReleaseRequest {
 	planned_for?: string;
 }
 
-export function createGrpcServer(db: Database, mail: Mailer): grpc.Server {
+export function createGrpcServer(db: Database, mail: Mailer, guard: PasswordGuard): grpc.Server {
 	const server = new grpc.Server();
 
 	/**
@@ -352,7 +354,7 @@ export function createGrpcServer(db: Database, mail: Mailer): grpc.Server {
 
 	server.addService(authServiceDefinition, {
 		Login: unary("Login", async (request: unknown, _actor, log) =>
-			toWireSession(await login(db, log, request)),
+			toWireSession(await login(db, log, guard, request)),
 		),
 
 		Refresh: unary("Refresh", async (request: { refresh_token?: string }, _actor, log) =>
@@ -370,7 +372,7 @@ export function createGrpcServer(db: Database, mail: Mailer): grpc.Server {
 		),
 
 		SetPassword: unary("SetPassword", (request: unknown, _actor, log) =>
-			setPassword(db, log, request),
+			setPassword(db, log, guard, request),
 		),
 	});
 

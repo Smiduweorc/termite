@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { type } from "arktype";
 
 const Env = type({
@@ -24,6 +25,16 @@ const Env = type({
 	JWT_ISSUER: "string > 0",
 	JWT_AUDIENCE: "string > 0",
 	REFRESH_TOKEN_TTL_DAYS: "1 <= number <= 365",
+
+	// Login throttling, per process - see lib/password-guard.ts. Failures are counted
+	// per account (known or not) in a window that opens at the first failure; past the
+	// limit, the account is refused without a hash until the window closes.
+	LOGIN_MAX_FAILURES: "1 <= number.integer <= 100",
+	LOGIN_WINDOW_MINUTES: "1 <= number.integer <= 1440",
+	// argon2 hashes in flight at once, for login and setPassword together. Each holds
+	// about 19 MiB; past the cap a request is refused, not queued. Defaults to the
+	// number of CPUs the process can use.
+	PASSWORD_HASH_CONCURRENCY: "1 <= number.integer <= 256",
 
 	// No COOKIE_SECURE switch: every cookie this app sets is Secure,
 	// unconditionally (lacewing will not emit anything weaker, and the CSRF
@@ -87,6 +98,12 @@ const result = Env({
 	JWT_ISSUER: process.env.JWT_ISSUER ?? "http://localhost:3000",
 	JWT_AUDIENCE: process.env.JWT_AUDIENCE ?? "http://localhost:3000/trpc",
 	REFRESH_TOKEN_TTL_DAYS: Number(process.env.REFRESH_TOKEN_TTL_DAYS ?? 7),
+	LOGIN_MAX_FAILURES: Number(process.env.LOGIN_MAX_FAILURES ?? 5),
+	LOGIN_WINDOW_MINUTES: Number(process.env.LOGIN_WINDOW_MINUTES ?? 15),
+	PASSWORD_HASH_CONCURRENCY: Number(
+		// `||`, not `??`: compose passes an unset variable through as "".
+		process.env.PASSWORD_HASH_CONCURRENCY || availableParallelism(),
+	),
 	COOKIE_SAME_SITE: process.env.COOKIE_SAME_SITE ?? "lax",
 	// A leading dot is how this was written for years and browsers still strip it, so it
 	// is accepted and normalised rather than rejected on a technicality.

@@ -6,8 +6,20 @@ import { VOTER_COOKIE, VOTER_COOKIE_MAX_AGE_SECONDS } from "./voter";
 
 export const ACCESS_COOKIE = "access_token";
 export const REFRESH_COOKIE = "refresh_token";
-/** Not httpOnly - the double-submit CSRF check needs the page to read it. */
-export const CSRF_COOKIE = "csrf_token";
+/**
+ * Not httpOnly - the double-submit CSRF check needs the page to read it.
+ *
+ * `__Host-` whenever the deployment allows it. The browser only accepts a cookie with
+ * that name from this exact host, with Secure, Path=/ and no Domain, so a sibling
+ * subdomain cannot plant one, and cannot shadow ours by overflowing the cookie jar
+ * either. A split deployment (COOKIE_DOMAIN set) needs the cookie shared with the
+ * parent domain, which is precisely what the prefix forbids, so there it keeps the
+ * bare name and every subdomain of COOKIE_DOMAIN is trusted. See config/env.ts.
+ */
+export const CSRF_COOKIE = env.COOKIE_DOMAIN ? "csrf_token" : "__Host-csrf_token";
+
+/** The name older versions used, cleared on every new session so the page cannot echo it. */
+const LEGACY_CSRF_COOKIE = "csrf_token";
 
 /**
  * The token cookies come from lacewing's buildTokenCookie, where httpOnly,
@@ -74,6 +86,27 @@ export function sessionCookies(
 			maxAgeSeconds: env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60,
 		}),
 		csrfCookie(csrfToken, env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60),
+		...legacyCsrfCleared(),
+	];
+}
+
+/**
+ * Expires a host-only `csrf_token` left by an older version, when the live cookie is the
+ * `__Host-` one. The page reads the prefixed name first, but a stale bare one sitting
+ * next to it is one more value for a reader to get wrong.
+ */
+function legacyCsrfCleared(): string[] {
+	if (CSRF_COOKIE === LEGACY_CSRF_COOKIE) return [];
+
+	return [
+		stringifySetCookie({
+			name: LEGACY_CSRF_COOKIE,
+			value: "",
+			secure: true,
+			sameSite: env.COOKIE_SAME_SITE,
+			path: "/",
+			maxAge: 0,
+		}),
 	];
 }
 
@@ -96,6 +129,7 @@ export function voterCookies(voterToken: string, csrfToken: string): string[] {
 			maxAgeSeconds: VOTER_COOKIE_MAX_AGE_SECONDS,
 		}),
 		csrfCookie(csrfToken, VOTER_COOKIE_MAX_AGE_SECONDS),
+		...legacyCsrfCleared(),
 	];
 }
 
@@ -108,5 +142,5 @@ export function clearedCookies(): string[] {
 	// The voter cookie deliberately survives a sign-out: it is not a session, it is the
 	// browser's claim on the votes it already cast, and logging out of the maintainer
 	// account should not silently hand the same person a second ballot.
-	return [...headers.getSetCookie(), csrfCookie("", 0)];
+	return [...headers.getSetCookie(), csrfCookie("", 0), ...legacyCsrfCleared()];
 }
