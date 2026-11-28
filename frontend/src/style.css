@@ -139,14 +139,14 @@ button {
 		color 140ms ease;
 }
 
-button:hover:not(:disabled) {
-	border-color: var(--comment);
-	color: var(--fg-strong);
-}
-
 button:disabled {
 	opacity: 0.45;
 	cursor: not-allowed;
+}
+
+button:hover:not(:disabled) {
+	border-color: var(--comment);
+	color: var(--fg-strong);
 }
 
 /* The one action a screen is actually about. A tonal step up, not a splash of amber. */
@@ -194,15 +194,15 @@ textarea::placeholder {
 	color: var(--muted);
 }
 
+select {
+	padding: 0.4rem 0.55rem;
+	cursor: pointer;
+}
+
 input:hover,
 textarea:hover,
 select:hover {
 	border-color: var(--comment);
-}
-
-select {
-	padding: 0.4rem 0.55rem;
-	cursor: pointer;
 }
 
 /* Amber earns its keep here: it is how you know where you are. */
