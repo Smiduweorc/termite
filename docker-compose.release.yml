@@ -81,6 +81,10 @@ services:
             JWT_ISSUER: ${PUBLIC_API_URL:?set PUBLIC_API_URL in .env}
             JWT_AUDIENCE: ${PUBLIC_API_URL}/trpc
             REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-7}
+            LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-5}
+            LOGIN_WINDOW_MINUTES: ${LOGIN_WINDOW_MINUTES:-15}
+            # Empty means one per CPU the container can use.
+            PASSWORD_HASH_CONCURRENCY: ${PASSWORD_HASH_CONCURRENCY:-}
             COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-lax}
             # Required when the board and the API are on different hostnames, and otherwise
             # best left empty. See the note in .env.release.example.
