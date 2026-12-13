@@ -28,10 +28,10 @@
 		"prepare": "lefthook install"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.6.9",
+		"@biomejs/biome": "^2.6.10",
 		"@commitlint/cli": "^21.3.0",
 		"@commitlint/config-conventional": "^21.3.0",
-		"lefthook": "^2.2.4",
+		"lefthook": "^2.3.2",
 		"typescript": "7.1.0-dev.20261202.1"
 	},
 	"engines": {
