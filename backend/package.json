@@ -28,14 +28,14 @@
 		"@grpc/grpc-js": "^1.14.7",
 		"@grpc/proto-loader": "^0.8.1",
 		"@node-rs/argon2": "^2.2.2",
-		"@trpc/server": "^11.36.9",
-		"arktype": "^3.0.6",
+		"@trpc/server": "^11.36.15",
+		"arktype": "^3.0.10",
 		"cookie": "^2.0.2",
 		"dotenv": "^18.0.10",
 		"drizzle-orm": "^0.45.4",
 		"elysia": "^1.4.32",
 		"lacewing": "^3.0.3",
-		"nodemailer": "^10.6.6",
+		"nodemailer": "^10.6.7",
 		"pg": "^8.23.1",
 		"phasmid": "^3.0.0",
 		"pino": "^10.4.0",
@@ -48,7 +48,7 @@
 		"@types/pg": "^8.23.1",
 		"@vitest/coverage-v8": "^5.1.2",
 		"drizzle-kit": "^0.31.11",
-		"tsx": "^4.23.15",
+		"tsx": "^4.23.16",
 		"vitest": "^5.1.2"
 	}
 }
