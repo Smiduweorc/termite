@@ -13,21 +13,21 @@
 		"typecheck": "tsc --runExternalCode"
 	},
 	"dependencies": {
-		"@fontsource-variable/fraunces": "^5.3.1",
+		"@fontsource-variable/fraunces": "^5.3.2",
 		"@fontsource/ibm-plex-mono": "^5.3.2",
 		"@fontsource/ibm-plex-sans": "^5.3.1",
 		"@termite/backend": "workspace:*",
-		"@trpc/client": "^11.36.9",
+		"@trpc/client": "^11.36.15",
 		"vue": "^3.5.47"
 	},
 	"devDependencies": {
-		"@types/node": "^26.6.11",
+		"@types/node": "^26.6.12",
 		"@vitejs/plugin-vue": "^6.1.1",
 		"@vue/test-utils": "^2.6.0",
 		"@vue/tsconfig": "^0.9.1",
 		"happy-dom": "^21.0.4",
-		"vite": "^8.4.2",
+		"vite": "^8.4.4",
 		"vitest": "^5.1.2",
-		"@vue/content-mapper": "4.0.0-alpha.11"
+		"@vue/content-mapper": "4.0.0-alpha.12"
 	}
 }
